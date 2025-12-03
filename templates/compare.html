@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Signal Comparator</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #f4f4f9;
+            color: #333;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 40px;
+            margin: 0;
+        }
+
+        h1 {
+            color: #2c3e50;
+            margin-bottom: 30px;
+        }
+
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
+            width: 100%;
+            max-width: 900px;
+            text-align: center;
+        }
+
+        .upload-section,
+        .selection-section {
+            margin-bottom: 20px;
+            border: 2px dashed #ccc;
+            padding: 30px;
+            border-radius: 8px;
+            transition: border-color 0.3s;
+        }
+
+        .upload-section:hover {
+            border-color: #3498db;
+        }
+
+        input[type="file"] {
+            display: none;
+        }
+
+        .custom-file-upload {
+            border: 1px solid #ccc;
+            display: inline-block;
+            padding: 10px 20px;
+            cursor: pointer;
+            border-radius: 5px;
+            background-color: #eee;
+            transition: background 0.3s;
+        }
+
+        .custom-file-upload:hover {
+            background-color: #ddd;
+        }
+
+        button {
+            background-color: #3498db;
+            color: white;
+            border: none;
+            padding: 12px 25px;
+            font-size: 16px;
+            border-radius: 5px;
+            cursor: pointer;
+            margin-top: 15px;
+            transition: background 0.3s;
+        }
+
+        button:hover {
+            background-color: #2980b9;
+        }
+
+        .node-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+            gap: 10px;
+            margin-top: 20px;
+            text-align: left;
+        }
+
+        .node-item {
+            background: #f9f9f9;
+            padding: 8px;
+            border-radius: 4px;
+            border: 1px solid #eee;
+        }
+
+        .plot-container {
+            margin-top: 40px;
+            border-top: 1px solid #eee;
+            padding-top: 20px;
+        }
+
+        img {
+            max-width: 100%;
+            height: auto;
+            border-radius: 4px;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+            margin-bottom: 10px;
+        }
+
+        .download-btn {
+            display: inline-block;
+            margin-bottom: 30px;
+            text-decoration: none;
+            background-color: #27ae60;
+            color: white;
+            padding: 8px 15px;
+            border-radius: 5px;
+            font-size: 14px;
+        }
+
+        .download-btn:hover {
+            background-color: #219150;
+        }
+
+        .error {
+            color: #e74c3c;
+            margin-top: 10px;
+        }
+
+        .nav-link {
+            margin-bottom: 20px;
+            display: inline-block;
+            color: #3498db;
+            text-decoration: none;
+            font-weight: bold;
+        }
+    </style>
+</head>
+
+<body>
+
+    <div class="container">
+        <a href="/" class="nav-link">← Back to Single File Plotter</a>
+        <h1>Signal Comparator</h1>
+
+        {% if error %}
+        <div class="error">
+            <strong>Error:</strong> {{ error }}
+        </div>
+        {% endif %}
+
+        <!-- Stage 1: Upload -->
+        {% if not session_id and not plots %}
+        <form method="post" enctype="multipart/form-data">
+            <div class="upload-section">
+                <p>Select multiple files to compare (Excel or CSV):</p>
+                <label for="file-upload" class="custom-file-upload">
+                    <i class="fa fa-cloud-upload"></i> Choose Files
+                </label>
+                <input id="file-upload" type="file" name="files" accept=".xlsx, .xls, .csv" multiple
+                    onchange="updateFileNames()" required />
+                <div id="file-names" style="margin-top: 10px; color: #666;">No files chosen</div>
+                <button type="submit">Upload & Analyze</button>
+            </div>
+        </form>
+        {% endif %}
+
+        <!-- Stage 2: Select Nodes & Settings -->
+        {% if session_id and not plots %}
+        <form method="post">
+            <input type="hidden" name="session_id" value="{{ session_id }}">
+
+            <div class="selection-section">
+                <h3>Files Uploaded:</h3>
+                <ul style="list-style: none; padding: 0; color: #666;">
+                    {% for name in filenames %}
+                    <li>{{ name }}</li>
+                    {% endfor %}
+                </ul>
+
+                <h3>Select Nodes to Compare:</h3>
+                <div class="node-grid">
+                    {% for node in nodes %}
+                    <div class="node-item">
+                        <input type="checkbox" id="{{ node }}" name="nodes" value="{{ node }}">
+                        <label for="{{ node }}">{{ node }}</label>
+                    </div>
+                    {% endfor %}
+                </div>
+
+                <div
+                    style="margin-top: 30px; text-align: left; background: #f9f9f9; padding: 20px; border-radius: 8px;">
+
+                    <div style="margin-bottom: 15px; border-bottom: 1px solid #eee; padding-bottom: 10px;">
+                        <label style="font-weight: bold; margin-bottom: 10px; display: block; color: #2980b9;">Time
+                            Window for FFT:</label>
+                        <div style="display: flex; gap: 15px;">
+                            <div>
+                                <label for="time_start" style="font-size: 0.8em;">Start Time (s):</label>
+                                <input type="number" step="any" id="time_start" name="time_start"
+                                    value="{{ time_start if time_start is not none else '' }}"
+                                    style="width: 100px; padding: 5px;" placeholder="e.g. 0.001">
+                            </div>
+                            <div>
+                                <label for="time_end" style="font-size: 0.8em;">End Time (s):</label>
+                                <input type="number" step="any" id="time_end" name="time_end"
+                                    value="{{ time_end if time_end is not none else '' }}"
+                                    style="width: 100px; padding: 5px;" placeholder="e.g. 0.002">
+                            </div>
+                        </div>
+                        <small style="color: #666; font-size: 0.8em;">Leave blank to use full signal duration.</small>
+                    </div>
+
+                    <label style="font-weight: bold; margin-bottom: 10px; display: block;">FFT Settings:</label>
+
+                    <div style="margin-bottom: 15px;">
+                        <label
+                            style="font-weight: bold; font-size: 0.9em; display: block; margin-bottom: 5px;">Frequency
+                            Range (Hz):</label>
+                        <div style="display: flex; gap: 10px;">
+                            <div>
+                                <label for="min_freq" style="font-size: 0.8em;">Min:</label>
+                                <input type="number" id="min_freq" name="min_freq" value="30000"
+                                    style="width: 70px; padding: 5px;">
+                            </div>
+                            <div>
+                                <label for="max_freq" style="font-size: 0.8em;">Max:</label>
+                                <input type="number" id="max_freq" name="max_freq" value="65000"
+                                    style="width: 70px; padding: 5px;">
+                            </div>
+                        </div>
+                    </div>
+
+                    <div style="margin-bottom: 5px;">
+                        <label
+                            style="font-weight: bold; font-size: 0.9em; display: block; margin-bottom: 5px;">Smoothing &
+                            Resolution:</label>
+                        <div style="display: flex; gap: 10px;">
+                            <div>
+                                <label for="smoothing" style="font-size: 0.8em;">Smoothness (1-50):</label>
+                                <input type="number" id="smoothing" name="smoothing" value="1" min="1" max="100"
+                                    style="width: 60px; padding: 5px;">
+                            </div>
+                            <div>
+                                <label for="padding_mult" style="font-size: 0.8em;">Resolution (x):</label>
+                                <input type="number" id="padding_mult" name="padding_mult" value="15" min="1" max="50"
+                                    style="width: 60px; padding: 5px;">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <button type="submit">Generate Comparison Plots</button>
+            </div>
+        </form>
+        {% endif %}
+
+        <!-- Stage 3: Results -->
+        {% if plots %}
+        <div
+            style="text-align: left; margin-bottom: 20px; display: flex; justify-content: space-between; align-items: center;">
+            <a href="/compare" class="nav-link">Start New Comparison</a>
+        </div>
+
+        <!-- Update Params Form -->
+        <div style="margin-bottom: 30px; background: #f9f9f9; padding: 20px; border-radius: 8px; text-align: left;">
+            <form method="post">
+                <input type="hidden" name="session_id" value="{{ session_id }}">
+                {% for node in nodes %}
+                <input type="hidden" name="nodes" value="{{ node }}">
+                {% endfor %}
+
+                <h3 style="margin-top: 0; color: #2c3e50;">Update Parameters</h3>
+
+                <div style="margin-bottom: 15px; border-bottom: 1px solid #eee; padding-bottom: 10px;">
+                    <label style="font-weight: bold; margin-bottom: 10px; display: block; color: #2980b9;">Time Window
+                        for FFT:</label>
+                    <div style="display: flex; gap: 15px;">
+                        <div>
+                            <label for="time_start_update" style="font-size: 0.8em;">Start Time (s):</label>
+                            <input type="number" step="any" id="time_start_update" name="time_start"
+                                value="{{ time_start if time_start is not none else '' }}"
+                                style="width: 100px; padding: 5px;" placeholder="e.g. 0.001">
+                        </div>
+                        <div>
+                            <label for="time_end_update" style="font-size: 0.8em;">End Time (s):</label>
+                            <input type="number" step="any" id="time_end_update" name="time_end"
+                                value="{{ time_end if time_end is not none else '' }}"
+                                style="width: 100px; padding: 5px;" placeholder="e.g. 0.002">
+                        </div>
+                    </div>
+                </div>
+
+                <div style="display: flex; gap: 20px; flex-wrap: wrap;">
+                    <div>
+                        <label
+                            style="font-weight: bold; font-size: 0.9em; display: block; margin-bottom: 5px;">Frequency
+                            Range (Hz):</label>
+                        <div style="display: flex; gap: 10px;">
+                            <div>
+                                <label for="min_freq_update" style="font-size: 0.8em;">Min:</label>
+                                <input type="number" id="min_freq_update" name="min_freq"
+                                    value="{{ min_freq|default(30000) }}" style="width: 70px; padding: 5px;">
+                            </div>
+                            <div>
+                                <label for="max_freq_update" style="font-size: 0.8em;">Max:</label>
+                                <input type="number" id="max_freq_update" name="max_freq"
+                                    value="{{ max_freq|default(65000) }}" style="width: 70px; padding: 5px;">
+                            </div>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label
+                            style="font-weight: bold; font-size: 0.9em; display: block; margin-bottom: 5px;">Smoothing &
+                            Resolution:</label>
+                        <div style="display: flex; gap: 10px;">
+                            <div>
+                                <label for="smoothing_update" style="font-size: 0.8em;">Smoothness:</label>
+                                <input type="number" id="smoothing_update" name="smoothing"
+                                    value="{{ smoothing|default(1) }}" min="1" max="100"
+                                    style="width: 60px; padding: 5px;">
+                            </div>
+                            <div>
+                                <label for="padding_mult_update" style="font-size: 0.8em;">Resolution:</label>
+                                <input type="number" id="padding_mult_update" name="padding_mult"
+                                    value="{{ padding_mult|default(15) }}" min="1" max="50"
+                                    style="width: 60px; padding: 5px;">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <button type="submit" style="margin-top: 15px; background-color: #27ae60;">Update Plots</button>
+            </form>
+        </div>
+
+        {% for plot in plots %}
+        <div class="plot-container">
+            <h2>{{ plot.node }}</h2>
+
+            <div style="display: flex; flex-wrap: wrap; justify-content: center; gap: 20px;">
+                <div style="flex: 1; min-width: 400px;">
+                    <h3>Time Domain</h3>
+                    <img src="{{ plot.time_url }}" alt="Time Plot">
+                    <br>
+                    <a href="{{ plot.time_url }}" download="Compare_{{ plot.node }}_Time.png"
+                        class="download-btn">Download Time Plot</a>
+                </div>
+
+                <div style="flex: 1; min-width: 400px;">
+                    <h3>FFT</h3>
+                    <img src="{{ plot.fft_url }}" alt="FFT Plot">
+                    <br>
+                    <a href="{{ plot.fft_url }}" download="Compare_{{ plot.node }}_FFT.png"
+                        class="download-btn">Download FFT Plot</a>
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+        {% endif %}
+
+    </div>
+
+    <script>
+        function updateFileNames() {
+            var input = document.getElementById('file-upload');
+            var output = document.getElementById('file-names');
+            if (input.files.length > 0) {
+                var names = [];
+                for (var i = 0; i < input.files.length; i++) {
+                    names.push(input.files[i].name);
+                }
+                output.textContent = names.join(', ');
+            } else {
+                output.textContent = 'No files chosen';
+            }
+        }
+    </script>
+</body>
+
+</html>
